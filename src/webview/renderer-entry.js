@@ -56,22 +56,16 @@ import { updateParameterUI } from './parameterUI.js';
 			throw new Error('Missing #collapse-button');
 		}
 
-		// The preview's settled look: the bright engineering setting HootCAD already
-		// has (light background, grid, multi-direction light), with Photonic's
-		// rendering quality on top (ACES grade, soft shadows, baked contact shading).
+		// The preview's look is Photonic's default scene (the studio look:
+		// warm backdrop, soft key light, lifted fill, contact shading). Only
+		// the presentation stage size stays a HootCAD choice here.
 		const LOOK = {
-			background: 0xf5f5f5,
-			exposure: 1.05,
-			ambientIntensity: 0.75,
-			hemiIntensity: 0.9,
-			fillIntensity: 0.55,
-			rimIntensity: 0.35,
 			stageSize: 10
 		};
 
 		const MATERIAL_PRESET = {
-			metalness: 0.15,
-			roughness: 0.65
+			metalness: 0,
+			roughness: 0.82
 		};
 
 		function clamp01(value) {
@@ -116,25 +110,18 @@ import { updateParameterUI } from './parameterUI.js';
 			if (placeholderCanvas) {
 				placeholderCanvas.remove();
 			}
-			photonicScene = new PhotonicScene(container, { exposure: LOOK.exposure });
+			photonicScene = new PhotonicScene(container);
 			photonicScene.renderer.renderer.domElement.id = 'renderCanvas';
 
-			photonicScene.setBackgroundColor(LOOK.background);
-			photonicScene.setAmbientLight({ intensity: LOOK.ambientIntensity, color: 0xffffff });
 			photonicScene.setGridVisible(true);
 			photonicScene.setFloorVisible(true);
 
-			// Hemisphere, fill, and rim lights keep the bright, even engineering
-			// illumination the old hand-rolled rig had; Photonic's own directional
-			// light stays the only shadow caster and is refit per model below.
-			const hemiLight = new THREE.HemisphereLight(0xffffff, 0x9aa6b2, LOOK.hemiIntensity);
-			photonicScene.scene.add(hemiLight);
-			const fillLight = new THREE.DirectionalLight(0xffffff, LOOK.fillIntensity);
-			fillLight.position.set(20, 12, 10);
-			photonicScene.scene.add(fillLight);
-			const rimLight = new THREE.DirectionalLight(0xffffff, LOOK.rimIntensity);
-			rimLight.position.set(-10, 8, -20);
-			photonicScene.scene.add(rimLight);
+			// The studio look softens the grid (warm taupe at 45%); HootCAD's
+			// preview keeps the floor grid clearly readable, so raise its
+			// opacity while keeping the look's warm line color.
+			if (photonicScene.grid && typeof photonicScene.grid.setOpacity === 'function') {
+				photonicScene.grid.setOpacity(0.9);
+			}
 
 			if (photonicScene.camera?.controls) {
 				photonicScene.camera.controls.addEventListener('start', () => {
