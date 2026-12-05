@@ -13,6 +13,8 @@
 			<h1>HootCAD Preview</h1>
 			<button id="snapshot-button" title="Save a PNG snapshot of the preview">Snapshot</button>
 			<button id="clear-reference-button" title="Remove the reference model from the preview">Clear Reference</button>
+			<button id="simulate-button" title="Drop the model into a physics simulation in the preview (preview only - the model and its exports are unchanged)">Simulate</button>
+			<button id="reset-simulation-button" title="Return every simulated part to its designed pose">Reset Simulation</button>
 		</div>
 		<div id="canvas-container">
 			<canvas id="renderCanvas"></canvas>
@@ -25,6 +27,13 @@
 					<button id="collapse-button" title="Collapse/Expand">▼</button>
 				</div>
 				<div id="parameter-content"></div>
+			</div>
+			<div id="physics-panel">
+				<div id="physics-header">
+					<div id="physics-title">Physics</div>
+					<button id="physics-collapse-button" title="Collapse/Expand">▼</button>
+				</div>
+				<div id="physics-content"></div>
 			</div>
 		</div>
 		<div id="status">Status: Initializing...</div>

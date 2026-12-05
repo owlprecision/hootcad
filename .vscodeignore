@@ -4,6 +4,7 @@ out/**
 node_modules/**
 !node_modules/@jscad/**
 src/**
+!src/vectisJscad.js
 .gitignore
 .yarnrc
 webpack.config.js

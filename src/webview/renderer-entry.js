@@ -4,7 +4,9 @@
 import * as THREE from 'three';
 import { PhotonicScene } from '@codecube/photonic';
 import { convertGeom3ToBufferGeometry, convertGeom2ToLineGeometry } from './converter.js';
+import { createPreviewSimulation } from './physicsSim.js';
 import { updateParameterUI } from './parameterUI.js';
+import { updatePhysicsPanel } from './physicsPanel.js';
 
 (function () {
 	function showBootError(error) {
@@ -33,6 +35,11 @@ import { updateParameterUI } from './parameterUI.js';
 		const collapseButton = document.getElementById('collapse-button');
 		const snapshotButton = document.getElementById('snapshot-button');
 		const clearReferenceButton = document.getElementById('clear-reference-button');
+		const simulateButton = document.getElementById('simulate-button');
+		const resetSimulationButton = document.getElementById('reset-simulation-button');
+		const physicsPanel = document.getElementById('physics-panel');
+		const physicsContent = document.getElementById('physics-content');
+		const physicsCollapseButton = document.getElementById('physics-collapse-button');
 
 		if (!container) {
 			throw new Error('Missing #canvas-container');
@@ -54,6 +61,15 @@ import { updateParameterUI } from './parameterUI.js';
 		}
 		if (!collapseButton) {
 			throw new Error('Missing #collapse-button');
+		}
+		if (!physicsPanel) {
+			throw new Error('Missing #physics-panel');
+		}
+		if (!physicsContent) {
+			throw new Error('Missing #physics-content');
+		}
+		if (!physicsCollapseButton) {
+			throw new Error('Missing #physics-collapse-button');
 		}
 
 		// The preview's look is Photonic's default scene (the studio look:
@@ -103,6 +119,23 @@ import { updateParameterUI } from './parameterUI.js';
 		let referenceInfo = null;
 		let referenceName = null;
 
+		// Physics simulation (preview state only, like reference geometry):
+		// the geom3 meshes of the current model, a live simulation over them,
+		// and the last rendered geometries so stopping the simulation can
+		// rebuild the model at its designed pose.
+		let currentSolidMeshes = [];
+		let lastGeometries = null;
+		let simulation = null;
+		let simulationBusy = false;
+
+		// Declared physics:
+		// the declarations the current model's script made, as the host
+		// collected them, and the geom3 meshes keyed by their index in the
+		// render payload so a declaration finds its mesh.
+		let currentPhysics = null;
+		let currentMeshByEntityIndex = new Map();
+		let currentSolidCount = 0;
+
 		// Function names in this file are kept stable: the webview content tests
 		// check the bundled renderer for them (src/test/webviewContent.test.ts).
 		function initThreeJS() {
@@ -135,6 +168,15 @@ import { updateParameterUI } from './parameterUI.js';
 				});
 				resizeObserver.observe(container);
 			}
+
+			// The simulation steps from the scene's own frame callback, so a
+			// slow frame never changes what the simulation does (the physics
+			// world runs on a fixed-step accumulator).
+			photonicScene.setFrameCallback((deltaTime) => {
+				if (simulation) {
+					simulation.step(deltaTime);
+				}
+			});
 
 			// Test hook: lets the packaged-build harness verify the live scene.
 			window.__hootcadPhotonic = photonicScene;
@@ -290,14 +332,138 @@ import { updateParameterUI } from './parameterUI.js';
 			referenceName = null;
 		}
 
+		// The inspector lists the current model's declarations; its motor
+		// override controls reach the live simulation, never the script.
+		const physicsPanelHandlers = {
+			isSimulating: () => simulation !== null,
+			onMotorApply: (name, override) => {
+				if (simulation && simulation.setJointMotor(name, override)) {
+					statusElement.textContent = 'Status: Motor "' + name + '" override applied (this session only)';
+				}
+			},
+			onMotorRelease: (name) => {
+				if (simulation && simulation.stopJointMotor(name)) {
+					statusElement.textContent = 'Status: Motor "' + name + '" released (this session only)';
+				}
+			}
+		};
+
+		function refreshPhysicsPanel() {
+			if (!currentPhysics) {
+				updatePhysicsPanel(null, physicsPanel, physicsContent, physicsPanelHandlers);
+				return;
+			}
+			updatePhysicsPanel({
+				bodies: currentPhysics.bodies,
+				joints: currentPhysics.joints,
+				warnings: currentPhysics.warnings,
+				undeclaredCount: Math.max(0, currentSolidCount - currentPhysics.bodies.length)
+			}, physicsPanel, physicsContent, physicsPanelHandlers);
+		}
+
+		async function startSimulation() {
+			if (simulation || simulationBusy || !photonicScene) {
+				return;
+			}
+			if (currentSolidMeshes.length === 0) {
+				// An empty model makes the control a no-op, not an error.
+				statusElement.textContent = 'Status: Nothing to simulate - the model has no solids';
+				return;
+			}
+			simulationBusy = true;
+			try {
+				if (currentPhysics && currentPhysics.bodies.length > 0) {
+					// Declared mode: exactly the bodies the script declared,
+					// joined and motored as declared.
+					const declaredParts = [];
+					for (const bodyDecl of currentPhysics.bodies) {
+						const mesh = currentMeshByEntityIndex.get(bodyDecl.entityIndex);
+						if (mesh) {
+							declaredParts.push({ mesh, declaration: bodyDecl });
+						}
+					}
+					if (declaredParts.length === 0) {
+						statusElement.textContent = 'Status: Nothing to simulate - no declared body has a solid in the model';
+						return;
+					}
+					simulation = await createPreviewSimulation(THREE, [], {
+						declared: { parts: declaredParts, joints: currentPhysics.joints }
+					});
+					const motorCount = currentPhysics.joints.filter((jointDecl) => jointDecl.motor).length;
+					statusElement.textContent = 'Status: Simulating ' + simulation.bodyCount + ' declared solid(s), ' +
+						currentPhysics.joints.length + ' joint(s)' +
+						(motorCount > 0 ? ', ' + motorCount + ' motor(s)' : '') + ' - preview only';
+				} else {
+					simulation = await createPreviewSimulation(THREE, currentSolidMeshes);
+					statusElement.textContent = 'Status: Simulating ' + simulation.bodyCount + ' solid(s) - preview only';
+				}
+				if (simulateButton) {
+					simulateButton.textContent = 'Stop Simulation';
+				}
+				refreshPhysicsPanel();
+			} catch (error) {
+				console.error('Failed to start simulation:', error);
+				showError('Could not start simulation: ' + (error?.message || error));
+			} finally {
+				simulationBusy = false;
+			}
+		}
+
+		function stopSimulation() {
+			if (simulation) {
+				simulation.dispose();
+				simulation = null;
+			}
+			if (simulateButton) {
+				simulateButton.textContent = 'Simulate';
+			}
+			// Rebuild the model at its designed pose; simulation never
+			// touched the model itself, so a plain re-render restores it.
+			if (lastGeometries) {
+				renderGeometries(lastGeometries);
+			}
+			refreshPhysicsPanel();
+			statusElement.textContent = 'Status: Ready';
+		}
+
+		async function toggleSimulation() {
+			if (simulation) {
+				stopSimulation();
+			} else {
+				await startSimulation();
+			}
+		}
+
+		async function resetSimulation() {
+			if (!simulation || simulationBusy) {
+				return;
+			}
+			simulationBusy = true;
+			try {
+				await simulation.reset();
+				refreshPhysicsPanel();
+				statusElement.textContent = 'Status: Simulation reset to the designed pose';
+			} catch (error) {
+				console.error('Failed to reset simulation:', error);
+				showError('Could not reset simulation: ' + (error?.message || error));
+			} finally {
+				simulationBusy = false;
+			}
+		}
+
 		function renderGeometries(geometries) {
+			lastGeometries = geometries;
+			currentSolidMeshes = [];
+			currentMeshByEntityIndex = new Map();
+			currentSolidCount = 0;
 			// JSCAD is Z-up and Photonic is Y-up: every mesh goes into one group
 			// turned -90 degrees about X, adopted whole through Photonic's public
 			// addMesh call so the bake, clearing, and handles all see the model.
 			const group = new THREE.Group();
 			group.rotation.x = -Math.PI / 2;
 
-			for (const geom of geometries) {
+			for (let entityIndex = 0; entityIndex < geometries.length; entityIndex++) {
+				const geom = geometries[entityIndex];
 				try {
 					if (geom.type === 'geom3') {
 						const geometry = convertGeom3ToBufferGeometry(geom, THREE);
@@ -322,6 +488,9 @@ import { updateParameterUI } from './parameterUI.js';
 						}
 
 						group.add(mesh);
+						currentSolidMeshes.push(mesh);
+						currentMeshByEntityIndex.set(entityIndex, mesh);
+						currentSolidCount++;
 					} else if (geom.type === 'geom2') {
 						const geometry = convertGeom2ToLineGeometry(geom, THREE);
 						const { colorHex, opacity } = getColorHexAndOpacity(geom, 0x2266cc);
@@ -433,6 +602,12 @@ import { updateParameterUI } from './parameterUI.js';
 			collapseButton.textContent = parameterContent.classList.contains('collapsed') ? '▶' : '▼';
 		});
 
+		// Physics panel collapse
+		document.getElementById('physics-header')?.addEventListener('click', () => {
+			physicsContent.classList.toggle('collapsed');
+			physicsCollapseButton.textContent = physicsContent.classList.contains('collapsed') ? '▶' : '▼';
+		});
+
 		snapshotButton?.addEventListener('click', captureSnapshot);
 
 		clearReferenceButton?.addEventListener('click', () => {
@@ -442,17 +617,39 @@ import { updateParameterUI } from './parameterUI.js';
 			vscode.postMessage({ type: 'referenceModelCleared' });
 		});
 
+		simulateButton?.addEventListener('click', () => {
+			void toggleSimulation();
+		});
+
+		resetSimulationButton?.addEventListener('click', () => {
+			void resetSimulation();
+		});
+
 		// Message handling
 		window.addEventListener('message', (event) => {
 			const message = event.data;
 			switch (message.type) {
-				case 'renderEntities':
+				case 'renderEntities': {
 					hideError();
+					// A model reload disposes the old model's world; a body is
+					// never carried across models. If simulation was on, it
+					// restarts over the new model's solids once they render.
+					const restartSimulation = simulation !== null;
+					if (simulation) {
+						simulation.dispose();
+						simulation = null;
+					}
+					currentPhysics = message.physics || null;
 					renderGeometries(message.entities);
+					refreshPhysicsPanel();
 					if (message.parameters) {
 						updateParameterUI(message.parameters, parameterPanel, parameterContent, vscode);
 					}
+					if (restartSimulation) {
+						void startSimulation();
+					}
 					break;
+				}
 				case 'loadReferenceModel':
 					void loadReferenceModel(message.name, message.data, message);
 					break;

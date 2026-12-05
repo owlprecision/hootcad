@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { ErrorReporter } from './errorReporter';
 import { WebviewContentProvider } from './webviewContentProvider';
 import { ParameterCache } from './parameterCache';
-import { resolveJscadEntrypoint, executeJscadFile, getParameterDefinitions } from './jscadEngine';
+import { resolveJscadEntrypoint, executeJscadFileFull, getParameterDefinitions } from './jscadEngine';
 import { extractFilename, formatPreviewTitle } from './utilities';
 
 /**
@@ -224,17 +224,20 @@ export class WebviewManager {
 			const params = this.parameterCache.getMergedParameters(filePath, definitions);
 			lastParams = params;
 
-			// Execute with parameters
-			const entities = await executeJscadFile(filePath, this.errorReporter.getOutputChannel(), params);
+			// Execute with parameters; the full result also carries the
+			// physics declarations the script made, if any.
+			const { entities, physics } = await executeJscadFileFull(filePath, this.errorReporter.getOutputChannel(), params);
 
 			if (this.currentPanel) {
 				if (isFileChange) {
 					this.currentPanel.webview.postMessage({ type: 'resetView' });
 				}
-				// Send both entities and parameter UI data to webview
+				// Send entities, parameter UI data, and physics declarations
+				// (null when the script declared none) to the webview.
 				this.currentPanel.webview.postMessage({
 					type: 'renderEntities',
 					entities: entities,
+					physics: physics,
 					parameters: {
 						definitions: definitions,
 						values: params,
