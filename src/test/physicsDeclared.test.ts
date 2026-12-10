@@ -117,7 +117,7 @@ suite('Declared Physics', () => {
 	test('Inspector source keeps overrides session-only', () => {
 		const sourcePath = path.join(extensionPath, 'src', 'webview', 'physicsPanel.js');
 		const source = fs.readFileSync(sourcePath, 'utf8');
-		assert.ok(source.includes('never change the script'), 'Panel should state that overrides never write back');
+		assert.ok(!source.includes('Declarations live in the script'), 'Panel copy should name objects and actions only');
 		assert.ok(source.includes('export function updatePhysicsPanel'), 'Panel module should export its builder');
 	});
 
@@ -133,11 +133,33 @@ suite('Declared Physics', () => {
 		);
 	});
 
-	test('Demo example declares a two-motor arm', () => {
+	test('Both evaluator paths collect all neutral primitives into one registry', async () => {
+		const { physics } = await executeJscadFileFull(path.join(fixturesPath, 'physics-neutral.jscad'), mockOutputChannel);
+		assert.ok(physics);
+		assert.deepStrictEqual(physics.bodies.map(body => body.name), ['base', 'arm']);
+		assert.deepStrictEqual(physics.joints.map(joint => joint.type), ['revolute', 'revolute', 'prismatic', 'spherical', 'fixed', 'fixed']);
+		assert.deepStrictEqual(physics.warnings, []);
+		assert.strictEqual(physics.joints[1].motor?.target, 0.6);
+		assert.strictEqual(physics.joints[2].motor?.mode, 'velocity');
+	});
+
+	test('Neutral evaluator errors name missing holders and recover on the next run', async () => {
+		await assert.rejects(executeJscadFileFull(path.join(fixturesPath, 'physics-invalid.jscad'), mockOutputChannel),
+			/^Error: hootcad\/physics: mount must be a non-empty name$/);
+		const { physics } = await executeJscadFileFull(path.join(fixturesPath, 'physics-neutral.jscad'), mockOutputChannel);
+		assert.strictEqual(physics?.bodies.length, 2);
+	});
+
+	test('Example evaluator collects the connected two-motor assembly and parameter target', async () => {
 		const demoPath = path.join(extensionPath, 'examples', 'physics-arm.jscad');
-		const demo = fs.readFileSync(demoPath, 'utf8');
-		assert.ok(demo.includes("require('@codecube/vectis/jscad')"), 'Demo should use the companion import');
-		assert.ok(demo.includes("mode: 'position'"), 'Demo should declare a position motor');
-		assert.ok(demo.includes("mode: 'velocity'"), 'Demo should declare a velocity motor');
+		const { entities, physics } = await executeJscadFileFull(demoPath, mockOutputChannel, { armLift: -1 });
+		assert.strictEqual(entities.length, 13);
+		assert.strictEqual(physics?.bodies.length, 13);
+		assert.strictEqual(physics?.joints.length, 12);
+		assert.deepStrictEqual(physics?.warnings, []);
+		assert.strictEqual(physics?.joints.find(joint => joint.name === 'shoulder')?.motor?.target, -1);
+		assert.strictEqual(physics?.joints.find(joint => joint.name === 'tip')?.motor?.target, 2);
+		const ignore = fs.readFileSync(path.join(extensionPath, '.vscodeignore'), 'utf8');
+		assert.ok(ignore.split('\n').includes('!src/physics.js'));
 	});
 });

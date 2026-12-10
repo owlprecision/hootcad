@@ -69,52 +69,56 @@ Or install with one click from the [marketplace page](https://marketplace.visual
 
 A model can carry its own mechanism. The script declares which solids are physics bodies, how they connect, and which connections are driven by motors — then the preview's **Simulate** button runs exactly that. Declarations never change the geometry, the parameters, or any export; they only tell the preview how the model moves.
 
-Declare physics with the Vectis companion module while the script builds geometry:
+### `hootcad/physics`
 
 ```javascript
-const { body, joint } = require('@codecube/vectis/jscad')
-const { cuboid, cylinder } = require('@jscad/modeling').primitives
+const { part, motor } = require('hootcad/physics')
+const { cuboid } = require('@jscad/modeling').primitives
 const { translate } = require('@jscad/modeling').transforms
 
 const main = () => {
-  const base = body(translate([0, 0, 5], cuboid({ size: [60, 60, 10] })),
-                    { name: 'base', type: 'fixed' })
-  const arm = body(translate([0, 0, 35], cuboid({ size: [10, 10, 50] })),
+  const base = part(translate([0, 0, 5], cuboid({ size: [60, 60, 10] })),
+                    { name: 'base', fixed: true })
+  const arm = part(translate([0, 0, 35], cuboid({ size: [10, 10, 50] })),
                    { name: 'arm' })
-  joint({ name: 'shoulder', type: 'revolute', bodies: ['base', 'arm'],
-          pivot: [0, 0, 10], axis: [0, 1, 0],
-          motor: { mode: 'position', target: 0.6 } })
+  motor({ name: 'shoulder', mount: 'base', drives: 'arm',
+          shaft: { at: [0, 0, 10], axis: [0, 1, 0] },
+          mode: 'position', target: 0.6 })
   return [base, arm]
 }
 
 module.exports = { main }
 ```
 
-`body(geometry, options)` returns the geometry unchanged, so declarations wrap construction inline and `main()` returns the model exactly as before. Options:
+`part(solid, { name, fixed?, density?, friction?, restitution?, collider? })` returns the identical solid. Part names are required and unique.
 
 | Option | Values | Notes |
 |--------|--------|-------|
 | `name` | string | Required, unique. Joints and the Physics panel refer to bodies by name. |
-| `type` | `dynamic` (default), `fixed`, `kinematic` | Fixed bodies never move; kinematic bodies move only as driven. |
+| `fixed` | boolean, default `false` | Fixed parts never move. |
 | `collider` | `box` (default), `hull`, `mesh` | `mesh` matches the exact shape and is for fixed bodies only; use `hull` for a moving part. |
 | `density`, `friction`, `restitution` | numbers | Optional physical properties. |
 
-`joint(options)` connects two bodies named by earlier `body()` calls:
+Connections require a unique `name` and two different, earlier part names:
 
-| Option | Values | Notes |
-|--------|--------|-------|
-| `name` | string | Optional; joints are auto-named when omitted. |
-| `type` | `revolute` (default), `prismatic`, `spherical`, `fixed` | Hinge, slide, ball, or weld. |
-| `bodies` | `[nameA, nameB]` | The two body names the joint connects. |
-| `pivot` | `[x, y, z]` | The joint's point, in the model's assembled coordinates. Required except for `fixed` joints, where omitting it welds the bodies centre to centre. |
-| `axis` | `[x, y, z]` | The hinge or slide direction, in model coordinates. Required for `revolute` and `prismatic` joints. |
-| `motor` | object | Revolute and prismatic joints only. See below. |
+```javascript
+hinge({ name, axle: { heldBy, at, axis }, part })
+motor({ name, mount, drives, shaft: { at, axis }, mode, target, stiffness?, damping? })
+slide({ name, heldBy, part, at, axis, motor?: { mode, target, stiffness?, damping? } })
+ball({ name, heldBy, part, at })
+bolted({ name, heldBy, part, at? })
+```
+
+`heldBy` names the physical holder. `part` names the moving or attached part.
+`mount` names the part carrying the motor housing; `drives` names the part turned by its shaft.
+`at` is an assembled-model point `[x, y, z]`; `axis` is a nonzero direction in the same coordinates.
+Omitting `at` on `bolted` retains the assembled offset between the two parts.
 
 A motor drives its joint along the joint's axis:
 
 | Option | Values | Notes |
 |--------|--------|-------|
-| `mode` | `position` (default), `velocity` | Position drives to a target angle or offset and holds it; velocity drives at a steady rate. |
+| `mode` | `position`, `velocity` | Required on `motor`; defaults to `position` on a slide's nested motor. |
 | `target` | number | Required. Radians or model units from the designed pose for `position`; radians or units per second for `velocity`. |
 | `stiffness`, `damping` | numbers | Optional motor gains. |
 
@@ -122,7 +126,7 @@ A motor drives its joint along the joint's axis:
 
 **Running it.** Press **Simulate** in the preview. With declarations, the simulation builds exactly the declared bodies, joints, and motors; without declarations, every solid simply drops and settles. The **Physics panel** lists the collected bodies, the joints and their motor settings, and any warnings. While a simulation runs, each motor row in the panel accepts a session override — a new mode and target, or **Release** to stop driving that motor. Overrides are experiments for the current session only: they never write back to the script, and **Reset Simulation** restores the declared settings. The script is always the source of truth.
 
-See [examples/physics-arm.jscad](https://github.com/owlprecision/hootcad/blob/main/examples/physics-arm.jscad) for a complete working mechanism: a fixed base, an arm lifted by a position motor, and a wheel spun by a velocity motor.
+See [examples/physics-arm.jscad](https://github.com/owlprecision/hootcad/blob/main/examples/physics-arm.jscad): a screw-mounted base, twin shoulder bearings, coupled shoulder journals, a hub and beam, a split fork and tip motor housing, and a wheel with tapered journals. The two motors control arm position and wheel velocity. The fork's separate convex bars retain bearing clearance in collision checks.
 
 ## Available Commands
 

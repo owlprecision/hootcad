@@ -1,10 +1,13 @@
 .vscode/**
 .vscode-test/**
 out/**
+.physics-test/**
+scripts/physics*.js
 node_modules/**
 !node_modules/@jscad/**
 src/**
 !src/vectisJscad.js
+!src/physics.js
 .gitignore
 .yarnrc
 webpack.config.js

@@ -2,7 +2,7 @@
  * Physics inspector panel for the HootCAD preview.
  *
  * Lists what the current model's script declared through
- * require('@codecube/vectis/jscad') — the bodies that were collected into
+ * require('hootcad/physics') — the bodies that were collected into
  * the simulation, the joints between them, and each motor's settings — so
  * the sim's makeup is visible without reading code. While a simulation
  * runs, each motor row carries session override controls (a new mode and
@@ -102,8 +102,6 @@ export function updatePhysicsPanel(physics, panel, content, handlers) {
 		content.appendChild(el('div', 'physics-warning', warning));
 	}
 
-	content.appendChild(el('div', 'physics-note',
-		'Declarations live in the script. Overrides apply to this session only and never change the script; Reset restores the declared settings. Motor controls are active while a simulation runs.'));
 }
 
 function buildMotorControls(jointDecl, handlers) {

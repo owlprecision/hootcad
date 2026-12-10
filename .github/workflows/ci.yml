@@ -72,6 +72,9 @@ jobs:
       - name: Compile tests
         run: npm run compile-tests
 
+      - name: Check physics declarations and assembly movement
+        run: npm run test:physics
+
       - name: Run tests
         run: xvfb-run -a npm test
         if: runner.os == 'Linux'

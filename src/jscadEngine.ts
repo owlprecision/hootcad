@@ -27,11 +27,12 @@ function getErrorStack(error: unknown): string | undefined {
  * script's main() recorded.
  */
 export const VECTIS_JSCAD_MODULE_NAME = '@codecube/vectis/jscad';
+export const PHYSICS_MODULE_NAME = 'hootcad/physics';
 
 function loadVectisJscadCompanion(): any {
     // Use eval to get the real Node.js require (bypasses webpack)
     const nodeRequire = eval('require');
-    return nodeRequire(path.join(__dirname, '..', 'src', 'vectisJscad.js'));
+    return nodeRequire(path.join(__dirname, '..', 'src', 'physics.js'));
 }
 
 function loadJscadModuleFromFile(filePath: string, outputChannel: vscode.OutputChannel): any {
@@ -47,7 +48,7 @@ function loadJscadModuleFromFile(filePath: string, outputChannel: vscode.OutputC
     // Create a custom require that tries both the file's directory and extension's node_modules
     const customRequire = (moduleName: string) => {
         // The Vectis physics-declaration companion ships with the extension.
-        if (moduleName === VECTIS_JSCAD_MODULE_NAME) {
+        if (moduleName === PHYSICS_MODULE_NAME || moduleName === VECTIS_JSCAD_MODULE_NAME) {
             return loadVectisJscadCompanion();
         }
         // Handle relative requires (./ or ../)
