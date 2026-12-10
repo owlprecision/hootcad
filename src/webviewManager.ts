@@ -26,6 +26,8 @@ export class WebviewManager {
 	private currentPanel: vscode.WebviewPanel | undefined;
 	private currentEntrypoint: string | undefined;
 	private webviewReady = false;
+	private renderRevision = 0;
+	private renderedEntrypoint: string | undefined;
 	private pendingReferenceModel: ({ name: string; data: Uint8Array } & ReferenceModelOptions) | undefined;
 	private context: vscode.ExtensionContext;
 	private errorReporter: ErrorReporter;
@@ -109,6 +111,7 @@ export class WebviewManager {
 			() => {
 				this.currentPanel = undefined;
 				this.currentEntrypoint = undefined;
+				this.renderedEntrypoint = undefined;
 				this.webviewReady = false;
 				this.pendingReferenceModel = undefined;
 				this.errorReporter.logInfo('Preview panel closed');
@@ -171,6 +174,21 @@ export class WebviewManager {
 			case 'referenceModelCleared':
 				this.errorReporter.logInfo('Reference model cleared from preview');
 				return;
+			case 'parameterPreview': {
+				if (message.filePath === this.currentEntrypoint) {
+					await this.executeAndRender(message.filePath, {
+						request: message.parameterPreview,
+						name: message.name,
+						value: message.value
+					});
+				} else {
+					void this.currentPanel?.webview.postMessage({
+						type: 'discardParameterPreview',
+						parameterPreview: message.parameterPreview
+					});
+				}
+				return;
+			}
 			case 'parameterChanged':
 				this.errorReporter.logInfo(`Parameter changed: ${message.name} = ${message.value}`);
 				// Update cache
@@ -205,37 +223,62 @@ export class WebviewManager {
 	/**
 	 * Execute JSCAD file and render in webview
 	 */
-	async executeAndRender(filePath: string): Promise<void> {
+	async executeAndRender(
+		filePath: string,
+		preview?: { request: number; name: string; value: number }
+	): Promise<void> {
+		const panel = this.currentPanel;
+		const revision = ++this.renderRevision;
+		const current = () => panel === this.currentPanel && revision === this.renderRevision;
+		const previewTag = preview ? { parameterPreview: preview.request } : {};
+		const discardPreview = () => {
+			if (preview && panel === this.currentPanel) {
+				void panel?.webview.postMessage({ type: 'discardParameterPreview', ...previewTag });
+			}
+		};
 		let lastParams: Record<string, any> | undefined;
 		try {
-			const isFileChange = this.currentEntrypoint !== filePath;
+			const isFileChange = this.renderedEntrypoint !== filePath;
 			this.currentEntrypoint = filePath;
 			if (this.currentPanel) {
 				this.currentPanel.title = formatPreviewTitle(filePath);
 			}
 
 			this.errorReporter.logInfo(`Executing JSCAD file: ${filePath}`);
-			this.statusBarItem.text = "HootCAD: Executing...";
+			if (!preview) {
+				this.statusBarItem.text = "HootCAD: Executing...";
+			}
 
 			// Get parameter definitions
 			const definitions = await getParameterDefinitions(filePath, this.errorReporter.getOutputChannel());
+			if (!current()) {
+				return discardPreview();
+			}
 
 			// Get merged parameters (defaults + cached values)
 			const params = this.parameterCache.getMergedParameters(filePath, definitions);
+			if (preview) {
+				params[preview.name] = preview.value;
+			}
 			lastParams = params;
 
 			// Execute with parameters; the full result also carries the
 			// physics declarations the script made, if any.
 			const { entities, physics } = await executeJscadFileFull(filePath, this.errorReporter.getOutputChannel(), params);
 
+			if (!current()) {
+				return discardPreview();
+			}
 			if (this.currentPanel) {
-				if (isFileChange) {
+				if (!preview && isFileChange) {
+					this.renderedEntrypoint = filePath;
 					this.currentPanel.webview.postMessage({ type: 'resetView' });
 				}
 				// Send entities, parameter UI data, and physics declarations
 				// (null when the script declared none) to the webview.
 				this.currentPanel.webview.postMessage({
 					type: 'renderEntities',
+					...previewTag,
 					entities: entities,
 					physics: physics,
 					parameters: {
@@ -244,6 +287,9 @@ export class WebviewManager {
 						filePath: filePath
 					}
 				});
+				if (preview) {
+					return;
+				}
 				this.errorReporter.logInfo('Render entities sent to webview');
 				this.statusBarItem.text = "HootCAD: Rendered";
 
@@ -253,6 +299,9 @@ export class WebviewManager {
 				}, 3000);
 			}
 		} catch (error) {
+			if (preview || !current()) {
+				return discardPreview();
+			}
 			this.errorReporter.reportExecutionError(error, filePath, lastParams);
 			this.statusBarItem.text = "HootCAD: Error";
 

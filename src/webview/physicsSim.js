@@ -332,7 +332,13 @@ export async function createPreviewSimulation(THREE, meshes, options = {}) {
 			// declared settings, and session overrides cleared. The meshes
 			// never leave their group.
 			world.dispose();
-			world = await buildWorld();
+			world = null;
+			const fresh = await buildWorld();
+			if (disposed) {
+				fresh.dispose();
+				return;
+			}
+			world = fresh;
 			for (const part of parts) {
 				part.proxy.position.copy(part.center);
 				part.proxy.quaternion.identity();

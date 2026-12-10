@@ -169,6 +169,31 @@ h1 {
 	z-index: 4;
 }
 
+/* In the extension preview, keep the inspectors from overlapping in a
+   narrow editor group while leaving the gaps interactive for the canvas. */
+#preview-inspectors {
+	position: absolute;
+	inset: 20px 20px auto;
+	display: flex;
+	flex-direction: row-reverse;
+	align-items: flex-start;
+	gap: 12px;
+	pointer-events: none;
+	z-index: 4;
+}
+
+#preview-inspectors > #parameter-panel,
+#preview-inspectors > #physics-panel {
+	position: static;
+	min-width: 0;
+	flex: 0 1 400px;
+	pointer-events: auto;
+}
+
+#preview-inspectors > #physics-panel {
+	margin-right: auto;
+}
+
 #parameter-panel.visible {
 	display: flex;
 }
@@ -390,6 +415,7 @@ h1 {
 
 .parameter-slider {
 	width: 100%;
+	touch-action: none;
 }
 
 .parameter-value {
