@@ -36,7 +36,7 @@ const main = (params) => {
 
   // Bolt-on bearing feet, M3 holes, and 5.7 mm bores for a 5 mm axle.
   const support = y => subtract(
-    union(block([0, y, 5.65], [28, 12, 3]),
+    union(block([0, y, 5.65], [30, 12, 3]),
       block([0, y, 20], [18, 4, 28])),
     axle([0, y, 24], 2.85, 16),
     ...[-11, 11].map(x => hole([x, y, 5.65], 1.7, 5)),
@@ -83,14 +83,14 @@ const main = (params) => {
         const clearance = end < 0
           ? 2.1 + (end + 18) * 3.5 / 15.5
           : 2.1 + (9 - end) * 3.5 / 6.5
-        if (label === 'lower') return block([57.5, end, (16 + 24 - clearance - 0.1) / 2], [21, 0.01, 7.9 - clearance])
-        if (label === 'upper') return block([60, end, (32 + 24 + clearance + 0.1) / 2], [16, 0.01, 7.9 - clearance])
-        if (label === 'near') return block([(52 + 60 - clearance) / 2, end, 24], [8 - clearance, 0.01, 2 * clearance - 0.2])
-        return block([(68 + 60 + clearance) / 2, end, 24], [8 - clearance, 0.01, 2 * clearance - 0.2])
+        if (label === 'lower') return block([58.875, end, (16 + 24 - clearance - 0.1) / 2], [23.25, 0.01, 7.9 - clearance])
+        if (label === 'upper') return block([60, end, (32 + 24 + clearance + 0.1) / 2], [21, 0.01, 7.9 - clearance])
+        if (label === 'near') return block([(49.5 + 60 - clearance) / 2, end, 24], [10.5 - clearance, 0.01, 2 * clearance - 0.2])
+        return block([(70.5 + 60 + clearance) / 2, end, 24], [10.5 - clearance, 0.01, 2 * clearance - 0.2])
       })
       const holes = label === 'lower' || label === 'upper'
-        ? [53.2, 66.8].map(x => hole([x, y, 24], 1.1, 20))
-        : [hole([label === 'near' ? 53.2 : 66.8, y, 24], 1.1, 20)]
+        ? [52.5, 67.5].map(x => hole([x, y, 24], 1.1, 20))
+        : [hole([label === 'near' ? 52.5 : 67.5, y, 24], 1.1, 20)]
       if (label === 'lower') holes.push(translate([49, side === 'left' ? -6.5 : 6.5, 18],
         rotateY(Math.PI / 2, cylinder({ radius: 1.1, height: 8, segments: 24 }))))
       const solid = subtract(hull(...sections), ...holes)
@@ -98,21 +98,22 @@ const main = (params) => {
         { name, collider: 'hull', density: 0.15 }))
     }
     bolted({ name: `${side}-foot`, heldBy: 'arm', part: `${side}-lower`, at: location([47, y, 18]) })
-    bolted({ name: `${side}-near-bolts`, heldBy: `${side}-lower`, part: `${side}-near`, at: location([56, y, 22.1]) })
-    bolted({ name: `${side}-far-bolts`, heldBy: `${side}-lower`, part: `${side}-far`, at: location([64, y, 22.1]) })
-    bolted({ name: `${side}-cap`, heldBy: `${side}-near`, part: `${side}-upper`, at: location([56, y, 25.9]) })
+    bolted({ name: `${side}-near-bolts`, heldBy: `${side}-lower`, part: `${side}-near`, at: location([52.5, y, 24]) })
+    bolted({ name: `${side}-far-bolts`, heldBy: `${side}-lower`, part: `${side}-far`, at: location([67.5, y, 24]) })
+    bolted({ name: `${side}-cap`, heldBy: `${side}-lower`, part: `${side}-upper`, at: location([52.5, y, 24]) })
   }
 
   // Wheel: 2.5 mm cheek gaps and a 3 mm axle with tapered bearing journals.
   // An off-centre hole shows rotation. The left journal couples the shaft to the rotor.
-  const wheel = part(colorize(blue, assembled(union(
-    subtract(axle([60, 0, 24], 5, 5), axle([62, 0, 26], 1, 7)),
+  const wheel = part(colorize(blue, assembled(subtract(union(
+    axle([60, 0, 24], 5, 5),
     axle([60, 0, 24], 2.2, 9),
     axle([60, -4.5, 24], 1.5, 27),
     translate([60, -10.25, 24], rotateX(Math.PI / 2, cylinderElliptic({
       height: 15.5, startRadius: [5, 5], endRadius: [1.5, 1.5], segments: 32 }))),
     translate([60, 5.75, 24], rotateX(Math.PI / 2, cylinderElliptic({
-      height: 6.5, startRadius: [1.5, 1.5], endRadius: [5, 5], segments: 32 })))))),
+      height: 6.5, startRadius: [1.5, 1.5], endRadius: [5, 5], segments: 32 })))),
+    axle([62, 0, 26], 1, 40)))),
     { name: 'wheel', collider: 'hull', density: 0.1 })
 
   motor({ name: 'shoulder', mount: 'base', drives: 'arm',

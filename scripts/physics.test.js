@@ -93,3 +93,19 @@ test('both slider limits retain movement, clearance, framing and reset', async (
 		console.log('LIMIT_PROOF', target, JSON.stringify(await proveMovement(evaluateExample(target))));
 	}
 });
+
+test('fork screw lands retain material and the wheel witness bore passes through the rotor', () => {
+	const { entities, physics } = evaluateExample();
+	const entity = name => entities[physics.bodies.find(body => body.name === name).entityIndex];
+	const { translate, rotateY, rotateX } = modeling.transforms;
+	const assembled = solid => translate([0, 0, 24], rotateY(-0.6, translate([0, 0, -24], solid)));
+	const volume = (name, probe) => Math.abs(modeling.measurements.measureVolume(
+		modeling.booleans.intersect(entity(name), assembled(probe))));
+	for (const [name, x] of [['left-near', 50.8], ['left-far', 69.2]]) {
+		const probe = translate([x, -11.5, 24], cuboid({ size: [0.2, 1, 1] }));
+		assert.ok(volume(name, probe) > 0.19, `${name} needs material outside its screw hole`);
+	}
+	const bore = translate([62, 0, 26], rotateX(Math.PI / 2,
+		modeling.primitives.cylinder({ radius: 0.6, height: 35, segments: 16 })));
+	assert.ok(volume('wheel', bore) < 1e-6, 'The rotation witness must not be capped by the rotor');
+});
