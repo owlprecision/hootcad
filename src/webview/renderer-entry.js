@@ -2,7 +2,9 @@
 
 // Static imports - webpack will bundle these
 import * as THREE from 'three';
-import { PhotonicScene } from '@codecube/photonic';
+import * as Photonic from '@codecube/photonic';
+
+const { PhotonicScene } = Photonic;
 import { convertGeom3ToBufferGeometry, convertGeom2ToLineGeometry } from './converter.js';
 import { createPreviewSimulation } from './physicsSim.js';
 import { createParameterUI } from './parameterUI.js';
@@ -85,6 +87,62 @@ import { updatePhysicsPanel } from './physicsPanel.js';
 			metalness: 0,
 			roughness: 0.82
 		};
+
+		// Designed parts read as printed plastic: Photonic's procedural
+		// material (seeded layer lines, faint wear and roughness variation)
+		// tinted to the part's own script colour, so a coloured part keeps
+		// its colour and gains a physical surface instead of a flat fill.
+		// Feature-detected: a Photonic build without the material API (or
+		// any failure generating one) falls back to the flat preset above,
+		// so the preview is correct before and after the library update.
+		// One material per colour is cached and shared across renders;
+		// the cache is bounded so a script cycling colours cannot grow it
+		// without limit.
+		const partMaterialCache = new Map();
+		const PART_MATERIAL_CACHE_LIMIT = 24;
+
+		function createPartMaterial(colorHex, opacity) {
+			const cacheKey = colorHex + '/' + opacity;
+			const cached = partMaterialCache.get(cacheKey);
+			if (cached) {
+				return cached;
+			}
+			let material = null;
+			if (typeof Photonic.createProceduralMaterial === 'function') {
+				try {
+					material = Photonic.createProceduralMaterial({
+						surface: 'printed-plastic',
+						baseColor: colorHex,
+						seed: colorHex,
+						size: 128,
+						wear: 0.12,
+						grime: 0.06,
+						scratch: 0.1,
+						stain: 0.04
+					});
+				} catch (error) {
+					console.error('Procedural part material failed, using flat material:', error);
+					material = null;
+				}
+			}
+			if (!material) {
+				material = new THREE.MeshStandardMaterial({
+					color: colorHex,
+					metalness: MATERIAL_PRESET.metalness,
+					roughness: MATERIAL_PRESET.roughness
+				});
+			}
+			material.side = THREE.DoubleSide;
+			if (opacity < 1) {
+				material.transparent = true;
+				material.opacity = opacity;
+				material.depthWrite = false;
+			}
+			if (partMaterialCache.size < PART_MATERIAL_CACHE_LIMIT) {
+				partMaterialCache.set(cacheKey, material);
+			}
+			return material;
+		}
 
 		function clamp01(value) {
 			if (typeof value !== 'number' || Number.isNaN(value)) {
@@ -470,18 +528,7 @@ import { updatePhysicsPanel } from './physicsPanel.js';
 					if (geom.type === 'geom3') {
 						const geometry = convertGeom3ToBufferGeometry(geom, THREE);
 						const { colorHex, opacity } = getColorHexAndOpacity(geom, 0xb0b8c0);
-						const materialOptions = {
-							color: colorHex,
-							metalness: MATERIAL_PRESET.metalness,
-							roughness: MATERIAL_PRESET.roughness,
-							side: THREE.DoubleSide
-						};
-						if (opacity < 1) {
-							materialOptions.transparent = true;
-							materialOptions.opacity = opacity;
-							materialOptions.depthWrite = false;
-						}
-						const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial(materialOptions));
+						const mesh = new THREE.Mesh(geometry, createPartMaterial(colorHex, opacity));
 
 						if (geom.transforms && Array.isArray(geom.transforms) && geom.transforms.length === 16) {
 							const matrix = new THREE.Matrix4();

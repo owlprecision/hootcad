@@ -60,6 +60,8 @@ suite('Webview Content Validation', () => {
 		assert.ok(rendererCode.includes('function showError'), 'Should define showError function');
 		assert.ok(rendererCode.includes('function hideError'), 'Should define hideError function');
 		assert.ok(rendererCode.includes('function fitCameraToObjects'), 'Should define fitCameraToObjects function');
+		assert.ok(rendererCode.includes('function createPartMaterial'), 'Should define createPartMaterial function');
+		assert.ok(rendererCode.includes('printed-plastic'), 'Parts should use the printed-plastic procedural surface');
 	});
 
 	test('Generated HTML should not contain syntax errors in string concatenation', () => {
